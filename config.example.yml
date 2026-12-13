@@ -11,17 +11,28 @@ cameras:
     host: 192.0.2.25
     dvrip_port: 37777
     username: admin
+    # Choose one secret source (precedence: password_file -> password -> password_env):
     password_env: AMCREST_PATIO_PASSWORD
+    # password_file: /run/secrets/patio_password
     channel: 0
     max_move_seconds: 1.25
+    rpc_timeout: 5.0
+    keepalive_seconds: 25.0
+    invert_pan: false
+    invert_tilt: false
+    speed_mode: axis
+    encoding: H265
+    # Optional ONVIF authentication (WS-Security UsernameToken or HTTP Basic):
+    # onvif_username: frigate
+    # onvif_password_env: ONVIF_PATIO_PASSWORD
 
-  # Add the second camera by copying this block and assigning a new port/password variable.
+  # Add a second camera by copying this block and assigning a unique listen_port/secret.
   # - name: driveway_camera
   #   model: Amcrest SmartHome PTZ
   #   listen_port: 18881
   #   host: 192.0.2.26
   #   dvrip_port: 37777
   #   username: admin
-  #   password_env: AMCREST_DRIVEWAY_PASSWORD
+  #   password_file: /run/secrets/driveway_password
   #   channel: 0
   #   max_move_seconds: 1.25

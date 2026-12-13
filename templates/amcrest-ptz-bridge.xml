@@ -9,7 +9,7 @@
   <Privileged>false</Privileged>
   <Support>https://github.com/gaming09/amcrest-ptz-bridge/issues</Support>
   <Project>https://github.com/gaming09/amcrest-ptz-bridge</Project>
-  <Overview>Expose the local DVRIP pan and tilt controls of an Amcrest SmartHome camera as an ONVIF PTZ service for Frigate. Video and audio remain direct between the camera and Frigate; this bridge handles movement commands only.&#xD;
+  <Overview>Expose the local DVRIP pan, tilt, and preset controls of an Amcrest SmartHome camera as an ONVIF PTZ service for Frigate. Video and audio remain direct between the camera and Frigate; this bridge handles movement commands only.&#xD;
 &#xD;
 Frigate configuration (add this block to the existing camera definition):&#xD;
 &#xD;
@@ -31,8 +31,8 @@ cameras:&#xD;
   <ExtraParams>--read-only --tmpfs /tmp:rw,noexec,nosuid,size=16m --cap-drop=ALL --security-opt=no-new-privileges:true</ExtraParams>
   <ExtraSearchTerms>amcrest dahua dvrip frigate onvif camera pan tilt ptz</ExtraSearchTerms>
   <Requires>An Amcrest SmartHome PTZ camera reachable from Unraid over local TCP port 37777. Configure one container instance per camera and assign each instance a unique host port.</Requires>
-  <Changes>2026-08-14: Added built-in optional secret-file settings so credentials can be kept out of Docker environment values.&#10;2026-08-13: Initial Community Applications release.</Changes>
-  <Date>2026-08-14</Date>
+  <Changes>2026-12-13: Replaced external DVRIP/pwntools runtime with a lightweight stdlib DVRIP client, added keepalive/timeout reliability fixes, ONVIF presets/auth, pan/tilt inversion, and read-only secret mounts.&#10;2026-08-14: Added built-in optional secret-file settings so credentials can be kept out of Docker environment values.&#10;2026-08-13: Initial Community Applications release.</Changes>
+  <Date>2026-12-13</Date>
   <License>MIT</License>
 
   <Config Name="ONVIF host port" Target="18880" Default="18880" Mode="tcp" Description="Port Frigate uses to reach this camera's ONVIF PTZ facade. Use a unique host port for each installed camera." Type="Port" Display="always" Required="true" Mask="false">18880</Config>
@@ -40,12 +40,20 @@ cameras:&#xD;
   <Config Name="Camera IP or hostname" Target="CAMERA_HOST" Default="" Description="LAN address of the Amcrest camera, for example 192.0.2.25 (replace this documentation-only address)." Type="Variable" Display="always" Required="true" Mask="false"></Config>
   <Config Name="Camera username" Target="CAMERA_USERNAME" Default="admin" Description="Local camera account with PTZ permission." Type="Variable" Display="always" Required="true" Mask="false">admin</Config>
   <Config Name="Camera password" Target="CAMERA_PASSWORD" Default="" Description="Local camera password. Leave blank when using the optional secret-file settings below. This is masked in the form but remains available to Docker as an environment value." Type="Variable" Display="always" Required="false" Mask="true"></Config>
-  <Config Name="Camera password secret file" Target="/run/secrets/camera_password" Default="" Description="Optional host file containing only the camera password. When used, choose the host file here and set Camera password file to /run/secrets/camera_password. Leave blank to use Camera password." Type="Path" Display="advanced" Required="false" Mask="false"></Config>
+  <Config Name="Camera password secret file" Target="/run/secrets/camera_password" Default="" Mode="ro" Description="Optional host file containing only the camera password. When used, choose the host file here and set Camera password file to /run/secrets/camera_password. Leave blank to use Camera password." Type="Path" Display="advanced" Required="false" Mask="false"></Config>
   <Config Name="Camera password file" Target="CAMERA_PASSWORD_FILE" Default="" Description="Optional container path for the mounted password file. Set to /run/secrets/camera_password when using Camera password secret file; otherwise leave blank." Type="Variable" Display="advanced" Required="false" Mask="false"></Config>
   <Config Name="Camera DVRIP port" Target="CAMERA_PORT" Default="37777" Description="Local Dahua DVRIP service port. Most Amcrest SmartHome cameras use 37777." Type="Variable" Display="advanced" Required="true" Mask="false">37777</Config>
   <Config Name="Camera model" Target="CAMERA_MODEL" Default="Amcrest SmartHome PTZ" Description="Model label reported to ONVIF clients." Type="Variable" Display="advanced" Required="false" Mask="false">Amcrest SmartHome PTZ</Config>
   <Config Name="Camera channel" Target="CAMERA_CHANNEL" Default="0" Description="DVRIP camera channel. Standalone cameras normally use channel 0." Type="Variable" Display="advanced" Required="true" Mask="false">0</Config>
   <Config Name="Maximum move time" Target="MAX_MOVE_SECONDS" Default="1.25" Description="Fail-safe maximum movement duration in seconds if an ONVIF Stop request is lost." Type="Variable" Display="advanced" Required="true" Mask="false">1.25</Config>
   <Config Name="Allowed clients" Target="ALLOWED_CLIENTS" Default="" Description="Optional comma-separated IP/CIDR allowlist. Leave empty to accept any client that can reach the published LAN port. Docker NAT may present clients as a 172.16.0.0/12 gateway address." Type="Variable" Display="advanced" Required="false" Mask="false"></Config>
+  <Config Name="ONVIF username" Target="ONVIF_USERNAME" Default="" Description="Optional username required from ONVIF clients (WS-Security or HTTP Basic). Leave blank to disable ONVIF authentication." Type="Variable" Display="advanced" Required="false" Mask="false"></Config>
+  <Config Name="ONVIF password" Target="ONVIF_PASSWORD" Default="" Description="Optional password paired with ONVIF username. Leave blank to disable ONVIF authentication." Type="Variable" Display="advanced" Required="false" Mask="true"></Config>
+  <Config Name="Invert pan" Target="INVERT_PAN" Default="false" Description="Reverse horizontal pan direction (useful for upside-down or ceiling mounts)." Type="Variable" Display="advanced" Required="false" Mask="false">false</Config>
+  <Config Name="Invert tilt" Target="INVERT_TILT" Default="false" Description="Reverse vertical tilt direction (useful for upside-down or ceiling mounts)." Type="Variable" Display="advanced" Required="false" Mask="false">false</Config>
+  <Config Name="Video encoding" Target="VIDEO_ENCODING" Default="H265" Description="Video codec advertised in ONVIF GetProfiles (H264 or H265). ASH21-B-V2 defaults to H265; ASH21-B-V3 often uses H264." Type="Variable" Display="advanced" Required="false" Mask="false">H265</Config>
+  <Config Name="Speed mode" Target="SPEED_MODE" Default="axis" Description="DVRIP speed parameter mapping: axis (per-axis arg1/arg2) or standard (arg2 for cardinal moves, arg1=tilt/arg2=pan for diagonals)." Type="Variable" Display="advanced" Required="false" Mask="false">axis</Config>
+  <Config Name="Keepalive interval" Target="KEEPALIVE_SECONDS" Default="25" Description="Seconds between idle DVRIP global.keepAlive heartbeats (0 disables keepalive)." Type="Variable" Display="advanced" Required="false" Mask="false">25</Config>
+  <Config Name="RPC timeout" Target="RPC_TIMEOUT" Default="5" Description="Socket timeout in seconds for DVRIP login and PTZ RPC calls." Type="Variable" Display="advanced" Required="false" Mask="false">5</Config>
   <Config Name="Log level" Target="LOG_LEVEL" Default="INFO" Description="Python log level: DEBUG, INFO, WARNING, or ERROR." Type="Variable" Display="advanced" Required="true" Mask="false">INFO</Config>
 </Container>

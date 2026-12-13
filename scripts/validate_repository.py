@@ -45,7 +45,7 @@ def main() -> int:
         ROOT / "icon.png",
         ROOT / "ca_profile.xml",
         ROOT / "Dockerfile",
-        ROOT / "pwn.conf",
+        ROOT / "dvrip.py",
         TEMPLATE,
     ):
         require(required.is_file(), f"missing required file: {required.relative_to(ROOT)}", errors)
@@ -86,21 +86,21 @@ def main() -> int:
         "camera password Config must be masked",
         errors,
     )
-    if password_nodes:
-        password_node = password_nodes[0]
+    for masked_node in [node for node in configs if node.get("Mask") == "true"]:
+        target_name = masked_node.get("Target", "<unknown>")
         require(
-            not (password_node.text or "").strip(),
-            "public template must not prefill a camera password",
+            not (masked_node.text or "").strip(),
+            f"public template must not prefill masked Config {target_name}",
             errors,
         )
         require(
-            not password_node.get("Default", "").strip(),
-            "public template camera password Default must be empty",
+            not masked_node.get("Default", "").strip(),
+            f"public template Default for masked Config {target_name} must be empty",
             errors,
         )
         require(
-            password_node.get("Required") == "false",
-            "camera password must be optional when secret-file authentication is available",
+            masked_node.get("Required") == "false",
+            f"masked Config {target_name} must have Required='false'",
             errors,
         )
 
@@ -118,6 +118,12 @@ def main() -> int:
                 f"public template Default for {secret_target} must be empty",
                 errors,
             )
+            if secret_target == "/run/secrets/camera_password":
+                require(
+                    secret_node.get("Mode") == "ro",
+                    "camera password secret file mount must use Mode='ro'",
+                    errors,
+                )
 
     for path in ROOT.rglob("*"):
         if not path.is_file() or ".git" in path.parts or path.suffix in {".pyc", ".png", ".jpg"}:
@@ -146,14 +152,11 @@ def main() -> int:
     for instruction in (
         "USER 10001:10001",
         "HEALTHCHECK",
-        "DAHUA_CONSOLE_COMMIT",
-        "COPY pwn.conf /etc/pwn.conf",
+        "COPY bridge.py /app/bridge.py",
+        "COPY dvrip.py /app/dvrip.py",
     ):
         require(instruction in dockerfile, f"Dockerfile is missing {instruction}", errors)
-
-    pwn_config = (ROOT / "pwn.conf").read_text(encoding="utf-8")
-    require("[update]" in pwn_config, "pwn.conf must configure the update section", errors)
-    require("interval=never" in pwn_config, "pwn.conf must disable pwntools update checks", errors)
+    require("pwntools" not in dockerfile.lower(), "Dockerfile must not install pwntools", errors)
 
     date = text_of(template_root, "Date")
     require(bool(re.fullmatch(r"\d{4}-\d{2}-\d{2}", date)), "template Date must be YYYY-MM-DD", errors)

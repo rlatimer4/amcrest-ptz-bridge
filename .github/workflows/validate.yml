@@ -24,7 +24,7 @@ jobs:
       - name: Unit tests
         run: python -m unittest discover -s tests -v
       - name: Compile bridge
-        run: python -m py_compile bridge.py
+        run: python -m py_compile bridge.py dvrip.py
       - name: Validate Community Apps repository
         run: python scripts/validate_repository.py --submission
       - name: Build container

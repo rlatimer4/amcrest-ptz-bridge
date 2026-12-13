@@ -1,12 +1,10 @@
 # Third-party notices
 
-## DahuaConsole
+## Runtime dependencies
 
-- Project: <https://github.com/mcw0/DahuaConsole>
-- Pinned revision: `5711bc865e8831c2297ea19f719c69bdaa9e9fd3`
-- License: MIT
-- Use: authenticated local DVRIP connection and JSON-RPC transport
+- **PyYAML** (`PyYAML==6.0.2`, MIT License) — used only for parsing optional YAML configuration (`BRIDGE_CONFIG`).
+- Local Dahua DVRIP framing and challenge-response authentication (`dvrip.py`) are implemented directly using the Python standard library with no external `DahuaConsole` or `pwntools` runtime dependencies.
 
-The Docker build fetches this exact revision and verifies the checked-out commit before copying it into the runtime image. DahuaConsole's license file remains at `/opt/dahua/LICENSE` in the built image.
+## Historical note
 
-The upstream project includes capabilities beyond those used by this bridge. Amcrest PTZ Bridge invokes only login, service-factory, `ptz.start`, `ptz.stop`, logout, and transport methods.
+Earlier revisions bundled `mcw0/DahuaConsole` (MIT) and its `pwntools` dependency stack; those dependencies have been removed in favor of a minimal standard-library DVRIP client.

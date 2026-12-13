@@ -13,7 +13,8 @@ For ordinary bugs and compatibility reports, use the repository issue tracker.
 ## Security model
 
 - The bridge is intended for trusted local networks.
-- The published ONVIF port has no separate authentication layer; use the optional IP allowlist and firewall controls when the LAN is not fully trusted.
+- ONVIF authentication is disabled by default for easy Frigate setup; set `ONVIF_USERNAME` and `ONVIF_PASSWORD` (or `ONVIF_PASSWORD_FILE`), and/or configure `ALLOWED_CLIENTS` and firewall controls when the LAN is not fully trusted.
+- Request parsing enforces timeouts, maximum SOAP payload sizes (`64 KiB`), and rejects XML DTD/entity declarations.
 - Camera credentials are required for local DVRIP authentication and are never intentionally logged.
 - The application does not proxy video, mount Unraid shares, require privileged mode, or access the Docker socket.
-- Runtime code does not intentionally contact internet services.
+- Runtime code does not contact internet services.
